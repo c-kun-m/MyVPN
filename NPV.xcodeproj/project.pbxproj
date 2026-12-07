@@ -23,6 +23,12 @@
 			"path" = "Sources/App/ConnectionView.swift";
 			"sourceTree" = "<group>";
 		};
+		"534F8922BC2F97AAE16F418F" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Sources/App/EnrollmentView.swift";
+			"sourceTree" = "<group>";
+		};
 		"CEBA4EE33C25DC78505CED2B" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
@@ -59,6 +65,7 @@
 			"children" = (
 				"26381E5D5C286C00B86CB598",
 				"3EB5573D477DA07F65B1AA9E",
+				"534F8922BC2F97AAE16F418F",
 				"CEBA4EE33C25DC78505CED2B",
 				"5289B0D465EEB1AA84690190",
 				"7AD2BB4350153B12EC73D9C5",
@@ -264,6 +271,10 @@
 			"isa" = "PBXBuildFile";
 			"fileRef" = "3EB5573D477DA07F65B1AA9E";
 		};
+		"F7EBE8879E4D7ACF6804C000" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "534F8922BC2F97AAE16F418F";
+		};
 		"676099ACF168E41E35C2393D" = {
 			"isa" = "PBXBuildFile";
 			"fileRef" = "CEBA4EE33C25DC78505CED2B";
@@ -302,6 +313,7 @@
 			"files" = (
 				"5867A774B9B7533F1390FE07",
 				"AE57C5BB2970303D4F417576",
+				"F7EBE8879E4D7ACF6804C000",
 				"676099ACF168E41E35C2393D",
 				"DF9C985F4514512895E9137F",
 				"9A7E53C3D3B13E860DD1F666",

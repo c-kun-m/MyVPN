@@ -123,12 +123,69 @@ final class ControllerTests: XCTestCase {
         XCTAssertNil(h.controller.errorMessage)
     }
 
+    func testDisabledConfigurationRestoredOnlyOnConnect() async {
+        let h = Harness()
+        h.backend.isEnabled = false
+        h.backend.state = .invalid
+        await h.controller.bootstrap()
+        XCTAssertEqual(h.backend.enableCalls, 0)
+        await h.controller.connect()
+        XCTAssertEqual(h.backend.enableCalls, 1)
+        XCTAssertEqual(h.backend.saveCalls, 0)
+        XCTAssertEqual(h.backend.startCalls, 1)
+        XCTAssertEqual(h.controller.profile, h.profile)
+        XCTAssertEqual(h.identity.createCalls, 0)
+        XCTAssertNil(h.controller.errorMessage)
+        h.controller.disconnect()
+        await h.controller.connect()
+        XCTAssertEqual(h.backend.enableCalls, 1)
+        XCTAssertEqual(h.backend.startCalls, 2)
+        h.controller.disconnect()
+    }
+
+    func testFailedEnableCanRetryWithoutStartingEarly() async {
+        let h = Harness()
+        await h.controller.bootstrap()
+        h.backend.isEnabled = false
+        h.backend.enableError = ControllerError.authorizationDenied
+        await h.controller.connect()
+        XCTAssertEqual(h.backend.startCalls, 0)
+        XCTAssertNil(h.controller.pendingAction)
+        XCTAssertFalse(h.controller.busy)
+        h.backend.enableError = nil
+        await h.controller.connect()
+        XCTAssertEqual(h.backend.startCalls, 1)
+        h.controller.disconnect()
+    }
+
+    func testEnableRechecksConfigurationAndIdentityBeforeStart() async {
+        let h = Harness()
+        await h.controller.bootstrap()
+        h.backend.isEnabled = false
+        var changed = h.profile
+        changed.endpoint.host = "changed.example.invalid"
+        h.backend.afterEnable = { [weak backend = h.backend] in backend?.profile = changed }
+        await h.controller.connect()
+        XCTAssertEqual(h.controller.profile, changed)
+        XCTAssertEqual(h.controller.errorMessage, ControllerError.configurationChanged.localizedDescription)
+        XCTAssertEqual(h.backend.startCalls, 0)
+        h.backend.isEnabled = false
+        h.backend.afterEnable = { [weak identity = h.identity] in identity?.value = nil }
+        await h.controller.connect()
+        XCTAssertEqual(h.backend.startCalls, 0)
+        h.backend.isEnabled = false
+        await h.controller.connect()
+        XCTAssertEqual(h.backend.enableCalls, 2)
+    }
+
     func testDisabledConfigurationAndStartFailureAreRetryable() async {
         let h = Harness()
         await h.controller.bootstrap()
         h.backend.isEnabled = false
+        h.backend.afterEnable = { [weak backend = h.backend] in backend?.isEnabled = false }
         await h.controller.connect()
         XCTAssertEqual(h.backend.startCalls, 0)
+        XCTAssertEqual(h.controller.errorMessage, ControllerError.disabledConfiguration.localizedDescription)
         h.backend.isEnabled = true
         h.backend.startError = TunnelFault.backendStartFailed
         await h.controller.connect()
@@ -217,7 +274,7 @@ final class ControllerTests: XCTestCase {
         let h = Harness()
         let session = SimulationSession()
         let backend = SimulatedTunnelBackend(session: session)
-        try await backend.save(h.profile, identityReference: Data([1]))
+        try await backend.save(h.profile)
         try backend.start(attemptID: UUID())
         XCTAssertEqual(backend.state, .connecting)
         backend.stop()
@@ -256,6 +313,16 @@ private final class TestBackend: TunnelBackend {
     var onStateChange: (() -> Void)?
     var profile: TunnelProfile?
     var saveError: Error?
+    var enableCalls = 0
+    var enableError: Error?
+    var afterEnable: (() -> Void)?
+    func enableExistingConfiguration() async throws {
+        enableCalls += 1
+        if let enableError { throw enableError }
+        isEnabled = true
+        publish(.disconnected)
+        afterEnable?()
+    }
     var startError: Error?
     var loadError: Error?
     var startCalls = 0, stopCalls = 0, saveCalls = 0
@@ -267,7 +334,7 @@ private final class TestBackend: TunnelBackend {
         if holdLoad { return await withCheckedContinuation { pendingLoad = $0 } }
         return profile
     }
-    func save(_ profile: TunnelProfile, identityReference: Data) async throws {
+    func save(_ profile: TunnelProfile) async throws {
         saveCalls += 1
         if let saveError { throw saveError }
         self.profile = profile; publish(.disconnected)
@@ -293,7 +360,6 @@ private final class TestIdentityStore: IdentityStore {
         let created = DeviceIdentity(id: UUID(), privateKey: Data(repeating: 4, count: 32))
         value = created; return created
     }
-    func persistentReference() throws -> Data { Data([1]) }
 }
 
 @MainActor

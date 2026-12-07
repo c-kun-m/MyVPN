@@ -81,7 +81,7 @@ final class TunnelController: ObservableObject {
         return await perform {
             try candidate.validate()
             guard let identity = try self.identities.load(), identity.id == candidate.identityID else { throw EnvironmentError.missingIdentity }
-            try await self.backend.save(candidate, identityReference: self.identities.persistentReference())
+            try await self.backend.save(candidate)
             // Read the authoritative configuration back, including any system changes.
             self.profile = try await self.backend.loadConfiguration()
             guard self.profile != nil else { throw ControllerError.noConfiguration }
@@ -94,20 +94,32 @@ final class TunnelController: ObservableObject {
         }
     }
 
+    private func checkedConfiguration(matching expected: TunnelProfile) async throws -> TunnelProfile {
+        profile = try await backend.loadConfiguration()
+        refreshState()
+        guard let saved = profile else { throw ControllerError.noConfiguration }
+        guard saved == expected else { throw ControllerError.configurationChanged }
+        try saved.validate()
+        guard let identity = try identities.load(), identity.id == saved.identityID else {
+            throw EnvironmentError.missingIdentity
+        }
+        return saved
+    }
+
     func connect() async {
         guard ready, state.canEdit, requests.request == nil else { return }
         await perform {
-            guard let previouslyDisplayed = self.profile else { throw ControllerError.noConfiguration }
-            guard let saved = try await self.backend.loadConfiguration() else {
-                self.profile = nil; self.refreshState()
-                throw ControllerError.noConfiguration
+            guard let displayed = self.profile else { throw ControllerError.noConfiguration }
+            let saved = try await self.checkedConfiguration(matching: displayed)
+            guard self.state.canEdit else { return }
+            // Only an explicit connection request may switch the system's selected VPN.
+            if !self.backend.isEnabled {
+                try await self.backend.enableExistingConfiguration()
+                _ = try await self.checkedConfiguration(matching: saved)
+                guard self.backend.isEnabled else { throw ControllerError.disabledConfiguration }
+                guard self.state.canEdit else { return }
+                self.record(.reenabled)
             }
-            guard saved == previouslyDisplayed else {
-                self.profile = saved; self.refreshState()
-                throw ControllerError.configurationChanged
-            }
-            guard let identity = try self.identities.load(), identity.id == saved.identityID else { throw EnvironmentError.missingIdentity }
-            guard self.backend.isEnabled else { throw ControllerError.disabledConfiguration }
             guard let attempt = self.requests.begin(.connect, now: self.scheduler.now) else { return }
             self.activeAttemptID = attempt
             self.statisticsGeneration = UUID(); self.stats = nil

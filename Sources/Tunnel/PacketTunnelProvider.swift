@@ -16,17 +16,21 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         attemptID = (options?["attemptID"] as? String).flatMap(UUID.init(uuidString:)) ?? UUID()
         record(nil)
         let profile: TunnelProfile
-        let reference: Data
         do {
             guard let config = protocolConfiguration as? NETunnelProviderProtocol,
-                  let data = config.providerConfiguration?["profile"] as? Data,
-                  let ref = config.passwordReference else { throw TunnelFault.invalidConfiguration }
+                  let data = config.providerConfiguration?["profile"] as? Data else { throw TunnelFault.invalidConfiguration }
             profile = try TunnelProfile.decode(data)
-            reference = ref
         } catch { fail(.invalidConfiguration, completionHandler); return }
         let identity: DeviceIdentity
-        do { identity = try KeychainIdentity.load(reference: reference) }
-        catch { fail(.keyUnavailable, completionHandler); return }
+        do {
+            // Use the same shared item as the app, including for profiles saved with an older reference.
+            guard let stored = try KeychainIdentity.load() else { throw EnvironmentError.missingIdentity }
+            identity = stored
+        } catch EnvironmentError.keychain(let status) {
+            log.error("Shared Keychain lookup failed (OSStatus \(status, privacy: .public))")
+            fail(.keyUnavailable, completionHandler)
+            return
+        } catch { fail(.keyUnavailable, completionHandler); return }
         let tunnel: TunnelConfiguration
         do { tunnel = try WireGuardConfiguration.make(profile: profile, identity: identity) }
         catch { fail(.invalidConfiguration, completionHandler); return }

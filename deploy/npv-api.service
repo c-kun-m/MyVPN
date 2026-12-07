@@ -1,0 +1,24 @@
+[Unit]
+Description=NPV device registration API
+After=npv-gateway.service
+Requires=npv-gateway.service
+PartOf=npv-gateway.service
+
+[Service]
+User=npv-api
+Group=npv
+EnvironmentFile=/etc/npv/api.env
+StateDirectory=npv-api
+StateDirectoryMode=0700
+ExecStart=/usr/local/libexec/npv/npv-control serve --db /var/lib/npv-api/npv.sqlite --public-host ${NPV_DOMAIN} --server-public-key-file /etc/npv/server.pub --gateway-socket /run/npv-gateway/peers.sock
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=077
+
+[Install]
+WantedBy=multi-user.target

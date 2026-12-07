@@ -5,7 +5,7 @@ import NPVCore
 import Combine
 
 enum SimulationScenario: String, CaseIterable, Identifiable {
-    case normal, timeout, startFailure, saveDenied, keyUnavailable, noHandshake, recovery
+    case normal, timeout, startFailure, saveDenied, keyUnavailable, noHandshake, recovery, disabledVPN
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -16,6 +16,7 @@ enum SimulationScenario: String, CaseIterable, Identifiable {
         case .keyUnavailable: "密钥不可读取"
         case .noHandshake: "启动但没有握手"
         case .recovery: "连接后恢复"
+        case .disabledVPN: "切换 VPN 后配置停用"
         }
     }
 }
@@ -37,10 +38,6 @@ final class SimulationSession: ObservableObject, IdentityStore, DiagnosticStore 
         identity = value
         return value
     }
-    func persistentReference() throws -> Data {
-        guard try load() != nil else { throw EnvironmentError.missingIdentity }
-        return Data("simulation-reference-only".utf8)
-    }
     func saveProfile(_ profile: TunnelProfile) throws {}
     func saveEvent(_ event: DiagnosticEvent) throws { self.event = event }
     func loadEvent() throws -> DiagnosticEvent? { event }
@@ -50,7 +47,7 @@ final class SimulationSession: ObservableObject, IdentityStore, DiagnosticStore 
 final class SimulatedTunnelBackend: TunnelBackend {
     var onStateChange: (() -> Void)?
     private(set) var state: TunnelState = .unconfigured
-    var isEnabled: Bool { profile != nil }
+    var isEnabled: Bool { profile != nil && session.scenario != .disabledVPN }
     private var profile: TunnelProfile?
     private let session: SimulationSession
     private var transition: Task<Void, Never>?
@@ -61,13 +58,18 @@ final class SimulatedTunnelBackend: TunnelBackend {
     init(session: SimulationSession) { self.session = session }
     deinit { transition?.cancel() }
     func loadConfiguration() async throws -> TunnelProfile? { profile }
-    func save(_ profile: TunnelProfile, identityReference: Data) async throws {
+    func save(_ profile: TunnelProfile) async throws {
         guard session.scenario != .saveDenied else { throw ControllerError.authorizationDenied }
         try profile.validate()
         self.profile = profile
         update(.disconnected)
     }
+    func enableExistingConfiguration() async throws {
+        guard profile != nil else { throw ControllerError.noConfiguration }
+        if session.scenario == .disabledVPN { session.scenario = .normal }
+    }
     func start(attemptID: UUID) throws {
+        guard isEnabled else { throw ControllerError.disabledConfiguration }
         guard profile != nil else { throw ControllerError.noConfiguration }
         guard session.scenario != .startFailure else { throw TunnelFault.backendStartFailed }
         transition?.cancel()

@@ -44,12 +44,11 @@ final class SystemTunnelBackend: TunnelBackend {
         return try TunnelProfile.decode(data)
     }
 
-    func save(_ profile: TunnelProfile, identityReference: Data) async throws {
+    func save(_ profile: TunnelProfile) async throws {
         let config = NETunnelProviderProtocol()
         config.providerBundleIdentifier = try AppEnvironment.providerBundleID
         config.serverAddress = profile.endpoint.host
         config.providerConfiguration = ["profile": try profile.encoded()]
-        config.passwordReference = identityReference
         config.disconnectOnSleep = false
         config.includeAllNetworks = true
         config.excludeLocalNetworks = false
@@ -60,6 +59,24 @@ final class SystemTunnelBackend: TunnelBackend {
         target.localizedDescription = "NPV · \(profile.name)"
         target.isEnabled = true
         target.isOnDemandEnabled = false
+        try await persist(target)
+    }
+
+    func enableExistingConfiguration() async throws {
+        guard let manager else { throw ControllerError.noConfiguration }
+        // Switching VPN apps can disable this entry. Preserve all other preferences.
+        guard !manager.isEnabled else { return }
+        manager.isEnabled = true
+        do {
+            try await persist(manager)
+        } catch {
+            // Do not trust the in-memory flag after a failed write or reload.
+            self.manager = nil
+            throw error
+        }
+    }
+
+    private func persist(_ target: NETunnelProviderManager) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             target.saveToPreferences { error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume() }

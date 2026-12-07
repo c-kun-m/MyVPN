@@ -46,27 +46,6 @@ enum KeychainIdentity {
         return identity
     }
 
-    static func persistentReference() throws -> Data {
-        var query = try baseQuery()
-        query[kSecReturnPersistentRef as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { throw EnvironmentError.keychain(status) }
-        return data
-    }
-
-    static func load(reference: Data) throws -> DeviceIdentity {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                   kSecValuePersistentRef as String: reference,
-                                   kSecAttrAccessGroup as String: try AppEnvironment.keychainGroup,
-                                   kSecReturnData as String: true]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { throw EnvironmentError.keychain(status) }
-        return try decode(data)
-    }
-
     private static func decode(_ data: Data) throws -> DeviceIdentity {
         guard let identity = try? JSONDecoder().decode(DeviceIdentity.self, from: data), identity.privateKey.count == 32,
               (try? identity.publicKey) != nil else { throw EnvironmentError.malformedIdentity }

@@ -1,13 +1,15 @@
 # NPV · iOS 安全隧道实验客户端
 
 第一阶段实现：原生 iOS App + Packet Tunnel 扩展 + WireGuardKit。
-已完成主 App、隧道扩展与 Go bridge 的未签名 iOS Debug / Release 构建，并提供可直接操作的 Debug 模拟器开发模式。共 84 项自动化测试通过，实际结果见 [测试记录](docs/test-report.md)。**尚未完成真实 iPhone 签名、与远端服务器联调及泄漏测试；不能当作已验收或生产可用的 VPN。**
+已完成主 App、隧道扩展与 Go bridge 的未签名 iOS Debug / Release 构建，并提供可直接操作的 Debug 模拟器开发模式。各轮测试范围与结果见 [测试记录](docs/test-report.md)。**已验证真机签名、远端握手和网页访问。DNS、IPv6 泄漏和断线行为仍需专项验收。**
 
 ## 已实现
 
 - 单服务器配置、系统 VPN 授权、连接与断开、真实系统状态同步。
+- 手机注册并提交公钥，管理员在 React 网页逐台审批。Go 服务在批准后分配地址，并通过本机网关写入 WireGuard。
+- [服务器打包与安装](docs/server-deploy.md)支持域名或公网 IPv4。实际地址在安装时传入，服务器密钥在目标主机生成。
 - CryptoKit 生成 Curve25519 设备身份，Keychain 保存私钥；只展示和分享公钥。
-- App 与扩展通过专用 Keychain 访问组共享身份，通过持久引用读取密钥。
+- App 与扩展从同一个 Keychain 访问组读取设备身份，扩展在启动隧道前核对配置中的身份 ID。
 - 配置在主 App 和扩展两端校验，强制同时配置 IPv4/IPv6、指定 DNS、双栈默认路由。
 - WireGuardKit 接口集成、固定源码依赖及 Go bridge 构建步骤。
 - 有界 IPC，只向 UI 返回收发计数、握手时间和采样时间；不返回原始运行配置。
@@ -78,9 +80,13 @@ open NPV.xcodeproj
 
 第一阶段只支持一个自己的 VPN 配置；重复配置会提示处理，不会自动修改其他 VPN 应用。
 
+## 切换 VPN 后重新连接
+
+如果 iOS 在切换 VPN 后停用了 NPV，点「连接服务器」即可尝试重新启用已有配置。App 会核对系统保存的配置与本机身份，启用后再次读取并核对。打开 App 本身不会切换 VPN。若系统拒绝保存，请按提示检查授权。服务器已经撤销的设备仍需处理服务端授权。
+
 ## 首次配置
 
-1. 打开 App，生成设备密钥，将显示的**公钥**登记到自有测试网关。
+1. 打开 App，在「配置 → 注册或登记设备」提交**公钥**。管理员在服务器的 `/admin/` 核对并批准后，手机刷新状态并保存配置。手工配置也可以使用自有测试网关。
 2. 按服务器实际配置填写 endpoint、服务器公钥、本机 IPv4/IPv6 隧道地址和 DNS。
 3. 保存并通过 iOS 系统 VPN 授权，然后连接。
 4. 查看“隧道已启动”和统计中的成功握手，接着按验证文档执行实网测试。
@@ -93,6 +99,8 @@ open NPV.xcodeproj
 若已保存配置引用的身份丢失，客户端不会自动生成替代私钥；需要显式重新登记新身份。
 
 ## 本地测试
+
+React 管理后台和 Go API 的本机逐台审批流程见 [后台本机开发](docs/admin-local.md)。部署包及 VPS 安装步骤见 [服务器部署](docs/server-deploy.md)。
 
 ```sh
 # Windows/Linux：Python 3.10+，安装检查器到项目缓存；Mac 使用系统 plutil，无需此安装
@@ -110,7 +118,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 bash scripts/check_macos.sh
 ```
 
-原始输出保存在本机 `artifacts/`（忽略提交）。当前工具链的未签名 iOS Debug / Release 编译、身份、控制器与模拟器 UI 测试已通过；签名、Keychain 跨进程访问和真机网络行为仍须验证。
+原始输出保存在本机 `artifacts/`（忽略提交）。2026-12-06 在 iPhone 15 上覆盖安装签名 Debug 版本后，VPN 扩展成功读取已有设备身份。服务器确认 WireGuard 握手和双向传输，手机可打开网页。DNS、IPv6 泄漏及断线行为仍需按真机验收清单验证。
 不要将跳过的真机测试记为通过。
 
 ## 依赖与证据

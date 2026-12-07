@@ -27,6 +27,10 @@ struct ConnectionView: View {
                                     .buttonStyle(.borderedProminent)
                                     .disabled(!controller.ready || controller.busy || controller.pendingAction != nil || controller.profile == nil || !controller.state.canEdit)
                                     .accessibilityIdentifier("connection.start")
+                                if !controller.isSimulation && controller.profile != nil {
+                                    Text("连接时会启用 NPV，可能会断开正在使用的其他 VPN。")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
                             }
                         }.padding(.vertical, 8)
                     }
@@ -81,6 +85,12 @@ struct ConnectionView: View {
                             Text(controller.publicKey).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                                 .accessibilityIdentifier("identity.publicKey")
                             if !controller.isSimulation { ShareLink("分享设备公钥", item: controller.publicKey) }
+                        }
+                    }
+                    if !controller.isSimulation {
+                        Section {
+                            NavigationLink("注册或登记设备") { EnrollmentView(controller: controller) }
+                                .disabled(!controller.ready || !canEdit)
                         }
                     }
                     Section("服务器") {

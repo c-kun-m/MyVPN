@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>在 iPhone 上连接 NPV</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f3f7f8; color: #132b36; font: 17px/1.65 system-ui, sans-serif }
+    main { max-width: 36rem; margin: clamp(24px, 10vh, 100px) auto; padding: 0 22px }
+    header { color: #006a65; font: 800 22px system-ui; letter-spacing: .06em }
+    h1 { font-size: clamp(26px, 6vw, 36px); line-height: 1.3; margin: 20px 0 24px }
+    section { padding: 20px; background: white; border: 1px solid #cededf; border-radius: 16px }
+    label { display: block; font-weight: 600 }
+    input { width: 100%; padding: 10px 0; color: inherit; background: white; border: 0; font: 17px/1.5 ui-monospace, monospace }
+    button { width: 100%; margin-top: 6px; border: 0; border-radius: 10px; background: #006a65; color: white; font: inherit; font-weight: 600; padding: 10px; cursor: pointer }
+    ol { margin: 26px 0; padding-left: 1.6em }
+    li { margin: 0 0 16px; padding-left: 5px }
+    li::marker { color: #006a65; font-weight: 700 }
+  </style>
+</head>
+<body>
+  <main>
+    <header>NPV　<a href="/admin/" style="font-size:16px;color:inherit">管理员登录</a></header>
+    <h1>在 iPhone 上连接服务器</h1>
+    <section>
+      <label for="address">服务器地址</label>
+      <input id="address" value="https://@NPV_HOST@" readonly>
+      <button type="button" aria-live="polite">复制服务器地址</button>
+    </section>
+    <ol>
+      <li>打开手机上的 <strong>NPV</strong>，点底部的<strong>配置</strong>，再点<strong>注册或登记设备</strong>。</li>
+      <li>粘贴上面的地址，填写邮箱和至少 12 位的密码，点<strong>注册并登记</strong>。已有账号可点<strong>登录并登记</strong>。</li>
+      <li>请管理员在管理平台核对公钥并批准这台设备。回到手机点<strong>刷新状态</strong>。</li>
+      <li>看到“公钥已登记”后，点<strong>保存 VPN 配置</strong>。如果 iPhone 请求添加 VPN 配置，点<strong>允许</strong>。</li>
+      <li>回到<strong>连接</strong>页，点<strong>连接服务器</strong>，查看最近成功握手时间。</li>
+    </ol>
+  </main>
+  <script>
+    const address = document.querySelector('#address')
+    const button = document.querySelector('button')
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(address.value)
+        button.textContent = '已复制，请到 NPV 中粘贴'
+      } catch {
+        address.focus()
+        address.select()
+        button.textContent = '请长按上方地址复制'
+      }
+    })
+  </script>
+</body>
+</html>

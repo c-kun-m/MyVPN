@@ -63,6 +63,20 @@ final class SimulatorFlowTests: XCTestCase {
         capture("diagnostics")
     }
 
+    func testConnectRestoresDisabledVPNWithoutEditing() {
+        launch()
+        configure()
+        app.buttons["simulation.scenarios"].tap()
+        app.buttons["scenario.disabledVPN"].tap()
+        let connect = app.buttons["connection.start"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 5))
+        connect.tap()
+        XCTAssertTrue(app.staticTexts["模拟连接已建立"].waitForExistence(timeout: 6))
+        app.buttons["connection.stop"].tap()
+        app.tabBars.buttons["诊断"].tap()
+        XCTAssertTrue(app.staticTexts["已重新启用此设备的 VPN 配置"].exists)
+    }
+
     func testInvalidAddressKeepsEditorOpen() {
         launch(); openEditor()
         app.buttons["profile.save"].tap()

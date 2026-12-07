@@ -1,0 +1,25 @@
+[Unit]
+Description=NPV WireGuard peer registration
+After=wg-quick@npv0.service
+Requires=wg-quick@npv0.service
+PartOf=wg-quick@npv0.service
+
+[Service]
+User=npv-gateway
+Group=npv
+RuntimeDirectory=npv-gateway
+RuntimeDirectoryMode=0750
+ExecStart=/usr/local/libexec/npv/npv-control gateway --gateway-socket /run/npv-gateway/peers.sock
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=007
+
+[Install]
+WantedBy=multi-user.target

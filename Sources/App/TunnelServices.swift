@@ -8,7 +8,8 @@ protocol TunnelBackend: AnyObject {
     var isEnabled: Bool { get }
     var onStateChange: (() -> Void)? { get set }
     func loadConfiguration() async throws -> TunnelProfile?
-    func save(_ profile: TunnelProfile, identityReference: Data) async throws
+    func save(_ profile: TunnelProfile) async throws
+    func enableExistingConfiguration() async throws
     func start(attemptID: UUID) throws
     func stop()
     func statistics() async -> RuntimeStats?
@@ -18,7 +19,6 @@ protocol TunnelBackend: AnyObject {
 protocol IdentityStore {
     func load() throws -> DeviceIdentity?
     func createIfMissing() throws -> DeviceIdentity
-    func persistentReference() throws -> Data
 }
 
 @MainActor
@@ -31,7 +31,6 @@ protocol DiagnosticStore {
 struct KeychainIdentityStore: IdentityStore {
     func load() throws -> DeviceIdentity? { try KeychainIdentity.load() }
     func createIfMissing() throws -> DeviceIdentity { try KeychainIdentity.createIfMissing() }
-    func persistentReference() throws -> Data { try KeychainIdentity.persistentReference() }
 }
 
 struct SharedDiagnosticStore: DiagnosticStore {
@@ -74,7 +73,7 @@ enum ControllerError: Error, LocalizedError {
         switch self {
         case .duplicateConfigurations: "检测到多个本 App 的 VPN 配置，请在系统设置中保留一个后重新载入。"
         case .noConfiguration: "请先保存服务器配置。"
-        case .disabledConfiguration: "系统配置已停用，请重新保存配置并授权。"
+        case .disabledConfiguration: "iOS 未能启用 NPV。请到「配置 → 编辑服务器」重新保存，并在系统提示时允许添加 VPN 配置。"
         case .savedIdentityMissing: "已保存配置的设备密钥不存在。请先在系统设置中删除此 NPV 配置并重新载入，再生成新身份并在服务器重新授权。"
         case .configurationChanged: "系统中的服务器配置发生变化，已重新载入。请核对地址和服务器公钥后再次连接。"
         case .authorizationDenied: "配置保存未获授权。请确认授权设置后重新保存。"
@@ -83,12 +82,13 @@ enum ControllerError: Error, LocalizedError {
 }
 
 enum ActivityKind: String {
-    case loaded, identityReady, saved, startRequested, stopRequested, stateChanged, failed
+    case loaded, identityReady, saved, reenabled, startRequested, stopRequested, stateChanged, failed
     var title: String {
         switch self {
         case .loaded: "已重新载入配置"
         case .identityReady: "设备身份已就绪"
         case .saved: "配置已保存"
+        case .reenabled: "已重新启用此设备的 VPN 配置"
         case .startRequested: "已请求连接"
         case .stopRequested: "已请求断开"
         case .stateChanged: "连接状态已更新"
